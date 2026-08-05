@@ -122,21 +122,30 @@ jobs:
   publish:
     name: Publish to Docker Hub
     needs: [image-scan, sbom]
-    if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: production
     steps:
+      - name: Skip publish when Docker Hub secrets are missing
+        if: ${{ secrets.DOCKERHUB_USERNAME == '' || secrets.DOCKERHUB_TOKEN == '' }}
+        run: |
+          echo "Docker Hub credentials are not configured. Skipping publish step."
+          echo "### Publish skipped" >> "$GITHUB_STEP_SUMMARY"
+          echo "Missing DOCKERHUB_USERNAME or DOCKERHUB_TOKEN" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/download-artifact@v4
+        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
         with:
           name: image-${{ github.sha }}
       - name: Load the verified image
+        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
         run: docker load --input clickfast-image.tar
       - uses: docker/login-action@v3
+        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Tag and publish without rebuilding
+        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
         env:
           IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/clickfast:${{ github.sha }}
         run: |
