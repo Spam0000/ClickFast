@@ -126,29 +126,25 @@ jobs:
     timeout-minutes: 10
     environment: production
     steps:
-      - name: Skip publish when Docker Hub secrets are missing
-        if: ${{ secrets.DOCKERHUB_USERNAME == '' || secrets.DOCKERHUB_TOKEN == '' }}
-        run: |
-          echo "Docker Hub credentials are not configured. Skipping publish step."
-          echo "### Publish skipped" >> "$GITHUB_STEP_SUMMARY"
-          echo "Missing DOCKERHUB_USERNAME or DOCKERHUB_TOKEN" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/download-artifact@v4
-        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
         with:
           name: image-${{ github.sha }}
       - name: Load the verified image
-        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
         run: docker load --input clickfast-image.tar
-      - uses: docker/login-action@v3
-        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Tag and publish without rebuilding
-        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+      - name: Tag and publish without rebuilding when credentials exist
         env:
-          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/clickfast:${{ github.sha }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "Docker Hub credentials are not configured. Skipping publish step."
+            echo "### Publish skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "Missing DOCKERHUB_USERNAME or DOCKERHUB_TOKEN" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          IMAGE="${DOCKERHUB_USERNAME}/clickfast:${GITHUB_SHA}"
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
           docker tag "clickfast:${GITHUB_SHA}" "$IMAGE"
           docker push "$IMAGE"
           echo "### Published image" >> "$GITHUB_STEP_SUMMARY"
