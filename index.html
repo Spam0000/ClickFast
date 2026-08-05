@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="ClickFast, le jeu qui mesure votre vitesse de clic." />
+    <link rel="stylesheet" href="/src/style.css" />
+    <title>ClickFast</title>
+  </head>
+  <body>
+    <main class="game" aria-labelledby="game-title">
+      <p class="eyebrow">Défi de rapidité</p>
+      <h1 id="game-title">ClickFast</h1>
+      <p class="tagline">Cinq secondes. Un bouton. À vous de jouer.</p>
+
+      <section class="dashboard" aria-label="Statistiques de la partie">
+        <div class="metric">
+          <span class="metric__label">Score</span>
+          <output id="score" class="metric__value" aria-live="polite">0</output>
+        </div>
+        <div class="metric">
+          <span class="metric__label">Temps</span>
+          <output id="timer" class="metric__value" aria-live="polite">5.0</output>
+          <span class="metric__unit">secondes</span>
+        </div>
+      </section>
+
+      <p id="status" class="status" aria-live="polite">Cliquez pour démarrer la partie.</p>
+      <button id="button-clicker" class="clicker" type="button">Cliquez !</button>
+      <button id="button-reset" class="reset" type="button">Nouvelle partie</button>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
