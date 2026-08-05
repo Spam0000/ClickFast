@@ -1,0 +1,17 @@
+services:
+  clickfast:
+    build:
+      context: .
+    image: clickfast:local
+    ports:
+      - "127.0.0.1:${CLICKFAST_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+      - /var/cache/nginx:size=16m,noexec,nosuid
+      - /var/run:size=1m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
