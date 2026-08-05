@@ -73,7 +73,7 @@ jobs:
           outputs: type=docker,dest=/tmp/clickfast-image.tar
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: image-${{ github.sha }}
           path: /tmp/clickfast-image.tar
@@ -112,7 +112,7 @@ jobs:
           format: cyclonedx-json
           output-file: clickfast-sbom.cdx.json
           upload-artifact: false
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sbom-${{ github.sha }}
           path: clickfast-sbom.cdx.json
