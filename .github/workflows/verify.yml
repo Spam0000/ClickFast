@@ -1,0 +1,163 @@
+name: Verify
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run test:coverage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-${{ github.sha }}
+          path: coverage/
+          if-no-files-found: error
+          retention-days: 7
+
+  dependency-scan:
+    name: Dependencies / npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+
+  secret-scan:
+    name: Secrets / Gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+
+  build-image:
+    name: Build immutable image
+    needs: [lint, test, dependency-scan, secret-scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: clickfast:${{ github.sha }}
+          outputs: type=docker,dest=/tmp/clickfast-image.tar
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ github.sha }}
+          path: /tmp/clickfast-image.tar
+          compression-level: 0
+          retention-days: 1
+
+  image-scan:
+    name: Image / Trivy
+    needs: build-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-${{ github.sha }}
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          input: clickfast-image.tar
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+  sbom:
+    name: SBOM / CycloneDX
+    needs: build-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-${{ github.sha }}
+      - uses: anchore/sbom-action@v0
+        with:
+          image: docker-archive:clickfast-image.tar
+          format: cyclonedx-json
+          output-file: clickfast-sbom.cdx.json
+          upload-artifact: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ github.sha }}
+          path: clickfast-sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30
+
+  verify:
+    name: Verify result
+    if: always()
+    needs: [lint, test, dependency-scan, secret-scan, build-image, image-scan, sbom]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish summary and enforce result
+        env:
+          RESULTS: ${{ join(needs.*.result, ',') }}
+          LINT: ${{ needs.lint.result }}
+          TEST: ${{ needs.test.result }}
+          DEPS: ${{ needs.dependency-scan.result }}
+          SECRETS: ${{ needs.secret-scan.result }}
+          IMAGE: ${{ needs.image-scan.result }}
+          SBOM: ${{ needs.sbom.result }}
+        run: |
+          {
+            echo '## Verification summary'
+            echo '| Control | Result |'
+            echo '|---|---|'
+            echo "| Lint | ${LINT} |"
+            echo "| Tests | ${TEST} |"
+            echo "| Dependencies | ${DEPS} |"
+            echo "| Secrets | ${SECRETS} |"
+            echo "| Container image | ${IMAGE} |"
+            echo "| SBOM | ${SBOM} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [[ "$RESULTS" != *failure* && "$RESULTS" != *cancelled* ]]
